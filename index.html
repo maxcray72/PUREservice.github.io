@@ -1278,7 +1278,7 @@
             ctx.font = "600 10px Inter, sans-serif";
             ctx.textAlign = "center";
             ctx.textBaseline = "bottom";
-            const col = state.lightMode ? "#1e293b" : "#e6efe8";
+            const col = state.lightMode ? "#1e293b" : "#ffffff";
             chart.data.datasets.forEach((ds, di) => {
               if (ds.hideLabel) return;
               const meta = chart.getDatasetMeta(di);
@@ -1501,6 +1501,9 @@
         requestAnimationFrame(() => {
           try {
             if (charts[key] === ch) {
+              // Type changes need a no-animation first paint, then restore the
+              // normal animation so later slider updates can animate again.
+              if (forceRebuild) ch.options.animation = Chart.defaults.animation || { duration: 680, easing: "easeOutQuart" };
               ch.resize();
               ch.update("none");
             }
@@ -2015,6 +2018,12 @@
         try { update(); } finally { isSliderDragging = false; }
       });
     }
+    function finishSliderUpdate() {
+      if (sliderRaf) cancelAnimationFrame(sliderRaf);
+      sliderRaf = null;
+      isSliderDragging = false;
+      update();
+    }
     ["capital", "salary", "cac", "cost", "price"].forEach(k => {
       const el = by(k);
       if (!el) return;
@@ -2026,8 +2035,7 @@
       });
       el.addEventListener("change", e => {
         state[k] = +e.target.value;
-        isSliderDragging = false;
-        update();
+        finishSliderUpdate();
       });
     });
     ["dealInv", "dealPre", "dealDisc"].forEach(k => {
@@ -2041,8 +2049,7 @@
       });
       el.addEventListener("change", e => {
         state[k] = +e.target.value;
-        isSliderDragging = false;
-        update();
+        finishSliderUpdate();
       });
     });
     by("dealResetBtn").onclick = () => {
