@@ -1440,30 +1440,10 @@
 
       if (!forceRebuild && existing && existing.__sig === nextSig) {
         try {
-          existing.data.labels = safeConfig.data.labels;
-          existing.data.datasets.forEach((ds, i) => {
-            const src = safeDatasets[i];
-            if (!src) return;
-            ds.label = src.label;
-            ds.data = Array.isArray(src.data) ? src.data.slice() : src.data;
-            ds.backgroundColor = src.backgroundColor;
-            ds.borderColor = src.borderColor;
-            if (src.borderWidth !== undefined) ds.borderWidth = src.borderWidth;
-            if (src.tension !== undefined) ds.tension = src.tension;
-            if (src.fill !== undefined) ds.fill = src.fill;
-          });
-          if (safeConfig.options && safeConfig.options.scales) {
-            ["x", "y", "y1"].forEach(ax => {
-              if (existing.options.scales && existing.options.scales[ax] && safeConfig.options.scales[ax]) {
-                if (safeConfig.options.scales[ax].ticks && existing.options.scales[ax].ticks) {
-                  existing.options.scales[ax].ticks.color = safeConfig.options.scales[ax].ticks.color;
-                }
-                if (safeConfig.options.scales[ax].grid && existing.options.scales[ax].grid) {
-                  existing.options.scales[ax].grid.color = safeConfig.options.scales[ax].grid.color;
-                }
-              }
-            });
-          }
+          // Replace the complete data and options payload. Partial mutation
+          // leaves stale axis, legend and dataset settings behind over time.
+          existing.data = safeConfig.data;
+          existing.options = safeConfig.options;
           existing.update(isSliderDragging ? "none" : undefined);
           return existing;
         } catch (_) {
