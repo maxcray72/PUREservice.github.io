@@ -2024,17 +2024,6 @@
       isSliderDragging = false;
       update();
     }
-    function recoverChartsAfterPause() {
-      if (document.visibilityState === "hidden") return;
-      // Browsers may suspend animation frames while a tab sleeps. Reconcile the
-      // last slider value and repaint every chart when the page becomes active.
-      finishSliderUpdate();
-      Object.values(charts).forEach(ch => {
-        try { ch.resize(); ch.update("none"); } catch (_) {}
-      });
-    }
-    document.addEventListener("visibilitychange", recoverChartsAfterPause);
-    window.addEventListener("pageshow", recoverChartsAfterPause);
     ["capital", "salary", "cac", "cost", "price"].forEach(k => {
       const el = by(k);
       if (!el) return;
