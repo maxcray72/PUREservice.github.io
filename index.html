@@ -2009,18 +2009,20 @@
     by("templateBtn").onclick = exportJson;
     by("jumpDealBtn").onclick = () => by("dealSection").scrollIntoView({ behavior: "smooth" });
 
-    let sliderRaf = null;
+    let sliderTimer = null;
     function scheduleSliderUpdate() {
       isSliderDragging = true;
-      if (sliderRaf) return;
-      sliderRaf = requestAnimationFrame(() => {
-        sliderRaf = null;
-        try { update(); } finally { isSliderDragging = false; }
-      });
+      if (sliderTimer) return;
+      // A full dashboard render touches every chart and table. Limit live
+      // recalculation to 8 updates/second while dragging instead of once/frame.
+      sliderTimer = setTimeout(() => {
+        sliderTimer = null;
+        update();
+      }, 120);
     }
     function finishSliderUpdate() {
-      if (sliderRaf) cancelAnimationFrame(sliderRaf);
-      sliderRaf = null;
+      if (sliderTimer) clearTimeout(sliderTimer);
+      sliderTimer = null;
       isSliderDragging = false;
       update();
     }
