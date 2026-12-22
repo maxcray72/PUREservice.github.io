@@ -1546,11 +1546,26 @@
       setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 220); }, 3800);
     }
 
+    function renderDealKpis(m = computeModel()) {
+      const dl = computeDeal(m.sc);
+      const ul = unitLabel();
+      by("o-dealInv").textContent = fmt(state.dealInv, 2) + " млн ₸";
+      by("o-dealPre").textContent = fmt(state.dealPre, 2) + " млн ₸";
+      by("o-dealDisc").textContent = state.dealDisc + "%";
+      by("dealKpis").innerHTML = `
+        <div class="deal-kpi"><span>Доля инвестора</span><strong>${fmt(dl.share * 100, 2)}%</strong><small>Post-money ${fmt(dl.post, 2)} млн ₸</small></div>
+        <div class="deal-kpi"><span>NPV при этой доле</span><strong style="color:${dl.npvAtShare >= 0 ? "var(--green)" : "var(--red)"}">${fmtScaled(dl.npvAtShare, 2)} ${ul}</strong><small>Ставка ${state.dealDisc}% год.</small></div>
+        <div class="deal-kpi"><span>Окупаемость доли</span><strong>${dl.dpp ? fmt(dl.dpp, 2) + " лет" : "> 10 лет"}</strong><small>База сделки: 6,01 года</small></div>
+        <div class="deal-kpi"><span>Безубыт. доля</span><strong>${fmt(dl.breakEvenShare * 100, 2)}%</strong><small>Порог NPV = 0</small></div>
+        <div class="deal-kpi"><span>Макс. Pre-money</span><strong>${fmtScaled(dl.maxPre, 2)} ${ul}</strong><small>Потолок оценки</small></div>
+        <div class="deal-kpi"><span>PV дивидендов (100%)</span><strong>${fmtScaled(dl.pvDivs, 2)} ${ul}</strong><small>Горизонт 2027–2036</small></div>
+      `;
+    }
+
     let update = function() {
       applyTheme();
       const t = activePalette();
       const m = computeModel();
-      const dl = computeDeal(m.sc);
       const mult = unitMult();
       const ul = unitLabel();
       const tension = state.smooth ? 0.35 : 0;
@@ -1597,18 +1612,7 @@
         `;
       }
 
-      // Deal Room KPIs
-      by("o-dealInv").textContent = fmt(state.dealInv, 2) + " млн ₸";
-      by("o-dealPre").textContent = fmt(state.dealPre, 2) + " млн ₸";
-      by("o-dealDisc").textContent = state.dealDisc + "%";
-      by("dealKpis").innerHTML = `
-        <div class="deal-kpi"><span>Доля инвестора</span><strong>${fmt(dl.share * 100, 2)}%</strong><small>Post-money ${fmt(dl.post, 2)} млн ₸</small></div>
-        <div class="deal-kpi"><span>NPV при этой доле</span><strong style="color:${dl.npvAtShare >= 0 ? "var(--green)" : "var(--red)"}">${fmtScaled(dl.npvAtShare, 2)} ${ul}</strong><small>Ставка ${state.dealDisc}% год.</small></div>
-        <div class="deal-kpi"><span>Окупаемость доли</span><strong>${dl.dpp ? fmt(dl.dpp, 2) + " лет" : "> 10 лет"}</strong><small>База сделки: 6,01 года</small></div>
-        <div class="deal-kpi"><span>Безубыт. доля</span><strong>${fmt(dl.breakEvenShare * 100, 2)}%</strong><small>Порог NPV = 0</small></div>
-        <div class="deal-kpi"><span>Макс. Pre-money</span><strong>${fmtScaled(dl.maxPre, 2)} ${ul}</strong><small>Потолок оценки</small></div>
-        <div class="deal-kpi"><span>PV дивидендов (100%)</span><strong>${fmtScaled(dl.pvDivs, 2)} ${ul}</strong><small>Горизонт 2027–2036</small></div>
-      `;
+      renderDealKpis(m);
 
       // 1. All 4 Core Financial Charts (presented simultaneously, no dropdown)
       const isBar = state.mainChartType === "combo" || state.mainChartType === "bar";
@@ -2027,17 +2031,18 @@
         state[k] = +e.target.value;
         if (k === "dealDisc") by("o-dealDisc").textContent = state.dealDisc + "%";
         else by("o-" + k).textContent = fmt(state[k], 2) + " млн ₸";
-        scheduleSliderUpdate();
+        // Deal-only controls must not rebuild or animate the financial charts.
+        renderDealKpis();
       });
       el.addEventListener("change", e => {
         state[k] = +e.target.value;
-        finishSliderUpdate();
+        renderDealKpis();
       });
     });
     by("dealResetBtn").onclick = () => {
       state.dealInv = 6.0; state.dealPre = 3.0; state.dealDisc = 30;
       by("dealInv").value = 6.0; by("dealPre").value = 3.0; by("dealDisc").value = 30;
-      update();
+      renderDealKpis();
     };
 
     by("mainChartType").addEventListener("change", e => { state.mainChartType = e.target.value; forceMainRebuild = true; update(); });
