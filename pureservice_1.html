@@ -148,6 +148,17 @@
     .kpi span { display: block; color: var(--muted); font-size: 12px; }
     .kpi strong { display: block; font-size: 24px; margin-top: 6px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
     .kpi em { font-style: normal; color: var(--green); font-size: 11px; display: block; margin-top: 2px; }
+    .investor-brief { margin-top: 12px; padding: 16px 18px; }
+    .investor-brief-head { display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+    .investor-brief-head h2 { margin:0; font-size:15px; }
+    .investor-brief-head span, .brief-note { color:var(--muted); font-size:11px; }
+    .brief-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+    .brief-item { padding:12px; border:1px solid var(--line); border-radius:10px; background:var(--panel2); }
+    .brief-item b { display:block; font-size:12px; margin-bottom:6px; }
+    .brief-item p { margin:0; color:var(--muted); font-size:12px; line-height:1.55; }
+    .brief-item strong { color:var(--text); }
+    .brief-note { margin:10px 0 0; line-height:1.45; }
+    @media (max-width:700px) { .brief-grid { grid-template-columns:1fr; } }
 
     /* Layout & Cards */
     .section-title {
@@ -723,6 +734,7 @@
 
     <!-- KPI Grid -->
     <section class="grid reveal" id="kpis"></section>
+    <section class="card investor-brief reveal" id="investorBrief" aria-labelledby="investorBriefTitle"></section>
 
     <!-- Main Chart & Controls -->
     <section class="layout reveal delay-1" id="model">
@@ -1266,7 +1278,7 @@
             ctx.font = "600 10px Inter, sans-serif";
             ctx.textAlign = "center";
             ctx.textBaseline = "bottom";
-            const col = state.lightMode ? "#1e293b" : "#e6efe8";
+            const col = state.lightMode ? "#1e293b" : "#ffffff";
             chart.data.datasets.forEach((ds, di) => {
               if (ds.hideLabel) return;
               const meta = chart.getDatasetMeta(di);
@@ -1428,30 +1440,10 @@
 
       if (!forceRebuild && existing && existing.__sig === nextSig) {
         try {
-          existing.data.labels = safeConfig.data.labels;
-          existing.data.datasets.forEach((ds, i) => {
-            const src = safeDatasets[i];
-            if (!src) return;
-            ds.label = src.label;
-            ds.data = Array.isArray(src.data) ? src.data.slice() : src.data;
-            ds.backgroundColor = src.backgroundColor;
-            ds.borderColor = src.borderColor;
-            if (src.borderWidth !== undefined) ds.borderWidth = src.borderWidth;
-            if (src.tension !== undefined) ds.tension = src.tension;
-            if (src.fill !== undefined) ds.fill = src.fill;
-          });
-          if (safeConfig.options && safeConfig.options.scales) {
-            ["x", "y", "y1"].forEach(ax => {
-              if (existing.options.scales && existing.options.scales[ax] && safeConfig.options.scales[ax]) {
-                if (safeConfig.options.scales[ax].ticks && existing.options.scales[ax].ticks) {
-                  existing.options.scales[ax].ticks.color = safeConfig.options.scales[ax].ticks.color;
-                }
-                if (safeConfig.options.scales[ax].grid && existing.options.scales[ax].grid) {
-                  existing.options.scales[ax].grid.color = safeConfig.options.scales[ax].grid.color;
-                }
-              }
-            });
-          }
+          // Replace the complete data and options payload. Partial mutation
+          // leaves stale axis, legend and dataset settings behind over time.
+          existing.data = safeConfig.data;
+          existing.options = safeConfig.options;
           existing.update(isSliderDragging ? "none" : undefined);
           return existing;
         } catch (_) {
@@ -1489,6 +1481,9 @@
         requestAnimationFrame(() => {
           try {
             if (charts[key] === ch) {
+              // Type changes need a no-animation first paint, then restore the
+              // normal animation so later slider updates can animate again.
+              if (forceRebuild) ch.options.animation = Chart.defaults.animation || { duration: 680, easing: "easeOutQuart" };
               ch.resize();
               ch.update("none");
             }
@@ -1551,11 +1546,26 @@
       setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 220); }, 3800);
     }
 
+    function renderDealKpis(m = computeModel()) {
+      const dl = computeDeal(m.sc);
+      const ul = unitLabel();
+      by("o-dealInv").textContent = fmt(state.dealInv, 2) + " млн ₸";
+      by("o-dealPre").textContent = fmt(state.dealPre, 2) + " млн ₸";
+      by("o-dealDisc").textContent = state.dealDisc + "%";
+      by("dealKpis").innerHTML = `
+        <div class="deal-kpi"><span>Доля инвестора</span><strong>${fmt(dl.share * 100, 2)}%</strong><small>Post-money ${fmt(dl.post, 2)} млн ₸</small></div>
+        <div class="deal-kpi"><span>NPV при этой доле</span><strong style="color:${dl.npvAtShare >= 0 ? "var(--green)" : "var(--red)"}">${fmtScaled(dl.npvAtShare, 2)} ${ul}</strong><small>Ставка ${state.dealDisc}% год.</small></div>
+        <div class="deal-kpi"><span>Окупаемость доли</span><strong>${dl.dpp ? fmt(dl.dpp, 2) + " лет" : "> 10 лет"}</strong><small>База сделки: 6,01 года</small></div>
+        <div class="deal-kpi"><span>Безубыт. доля</span><strong>${fmt(dl.breakEvenShare * 100, 2)}%</strong><small>Порог NPV = 0</small></div>
+        <div class="deal-kpi"><span>Макс. Pre-money</span><strong>${fmtScaled(dl.maxPre, 2)} ${ul}</strong><small>Потолок оценки</small></div>
+        <div class="deal-kpi"><span>PV дивидендов (100%)</span><strong>${fmtScaled(dl.pvDivs, 2)} ${ul}</strong><small>Горизонт 2027–2036</small></div>
+      `;
+    }
+
     let update = function() {
       applyTheme();
       const t = activePalette();
       const m = computeModel();
-      const dl = computeDeal(m.sc);
       const mult = unitMult();
       const ul = unitLabel();
       const tension = state.smooth ? 0.35 : 0;
@@ -1575,6 +1585,17 @@
         <div class="kpi amber"><span>Экономия Cobalt (10 лет)</span><strong>${fmtScaled(D.cumSavings[9], 2)} ${ul}</strong><em>Рост выручки 2027→28: +${fmt(yoy, 0)}%</em></div>
       `;
 
+      const dealShare = state.dealInv / (state.dealInv + state.dealPre) * 100;
+      by("investorBrief").innerHTML = `
+        <div class="investor-brief-head"><h2 id="investorBriefTitle">Кратко для инвестора</h2><span>${scName} · ${m.years[0]}–${m.years[m.years.length - 1]}</span></div>
+        <div class="brief-grid">
+          <div class="brief-item"><b>Проект</b><p>Клининг и Auto Care в Алматы. ${scName}; горизонт — ${m.years.length} лет; стартовое финансирование — <strong>${fmtScaled(state.capital, 2)} ${ul}</strong>.</p></div>
+          <div class="brief-item"><b>Финансовый старт</b><p>В ${m.years[0]} выручка — <strong>${fmtScaled(m.revenue[0], 2)} ${ul}</strong>, чистая прибыль — <strong>${fmtScaled(m.profit[0], 2)} ${ul}</strong>. По прогнозу прибыльность растёт в последующие годы.</p></div>
+          <div class="brief-item"><b>Предложение сделки</b><p>Вложение <strong>${fmtScaled(state.dealInv, 2)} ${ul}</strong> при оценке до вложения ${fmtScaled(state.dealPre, 2)} ${ul}; расчётная доля инвестора — <strong>${fmt(dealShare, 1)}%</strong>. Модельный NPV инвестора: <strong>${fmtScaled(m.npvInv, 2)} ${ul}</strong>.</p></div>
+        </div>
+        <p class="brief-note">Это прогноз по заложенным допущениям. Перед инвестиционным решением нужно подтвердить спрос, CAC и расходы; интерактивные сценарии сайта являются упрощённой оценкой и не пересчитывают все формулы исходной Excel-модели.</p>
+      `;
+
       // Live Summary Strip below main chart (fills space with useful totals)
       const totalRev = m.revenue.reduce((a, b) => a + b, 0);
       const totalProf = m.profit.reduce((a, b) => a + b, 0);
@@ -1591,18 +1612,7 @@
         `;
       }
 
-      // Deal Room KPIs
-      by("o-dealInv").textContent = fmt(state.dealInv, 2) + " млн ₸";
-      by("o-dealPre").textContent = fmt(state.dealPre, 2) + " млн ₸";
-      by("o-dealDisc").textContent = state.dealDisc + "%";
-      by("dealKpis").innerHTML = `
-        <div class="deal-kpi"><span>Доля инвестора</span><strong>${fmt(dl.share * 100, 2)}%</strong><small>Post-money ${fmt(dl.post, 2)} млн ₸</small></div>
-        <div class="deal-kpi"><span>NPV при этой доле</span><strong style="color:${dl.npvAtShare >= 0 ? "var(--green)" : "var(--red)"}">${fmtScaled(dl.npvAtShare, 2)} ${ul}</strong><small>Ставка ${state.dealDisc}% год.</small></div>
-        <div class="deal-kpi"><span>Окупаемость доли</span><strong>${dl.dpp ? fmt(dl.dpp, 2) + " лет" : "> 10 лет"}</strong><small>База сделки: 6,01 года</small></div>
-        <div class="deal-kpi"><span>Безубыт. доля</span><strong>${fmt(dl.breakEvenShare * 100, 2)}%</strong><small>Порог NPV = 0</small></div>
-        <div class="deal-kpi"><span>Макс. Pre-money</span><strong>${fmtScaled(dl.maxPre, 2)} ${ul}</strong><small>Потолок оценки</small></div>
-        <div class="deal-kpi"><span>PV дивидендов (100%)</span><strong>${fmtScaled(dl.pvDivs, 2)} ${ul}</strong><small>Горизонт 2027–2036</small></div>
-      `;
+      renderDealKpis(m);
 
       // 1. All 4 Core Financial Charts (presented simultaneously, no dropdown)
       const isBar = state.mainChartType === "combo" || state.mainChartType === "bar";
@@ -1983,14 +1993,22 @@
     by("templateBtn").onclick = exportJson;
     by("jumpDealBtn").onclick = () => by("dealSection").scrollIntoView({ behavior: "smooth" });
 
-    let sliderRaf = null;
+    let sliderTimer = null;
     function scheduleSliderUpdate() {
       isSliderDragging = true;
-      if (sliderRaf) return;
-      sliderRaf = requestAnimationFrame(() => {
-        sliderRaf = null;
-        try { update(); } finally { isSliderDragging = false; }
-      });
+      if (sliderTimer) return;
+      // A full dashboard render touches every chart and table. Limit live
+      // recalculation to 8 updates/second while dragging instead of once/frame.
+      sliderTimer = setTimeout(() => {
+        sliderTimer = null;
+        update();
+      }, 120);
+    }
+    function finishSliderUpdate() {
+      if (sliderTimer) clearTimeout(sliderTimer);
+      sliderTimer = null;
+      isSliderDragging = false;
+      update();
     }
     ["capital", "salary", "cac", "cost", "price"].forEach(k => {
       const el = by(k);
@@ -2003,8 +2021,7 @@
       });
       el.addEventListener("change", e => {
         state[k] = +e.target.value;
-        isSliderDragging = false;
-        update();
+        finishSliderUpdate();
       });
     });
     ["dealInv", "dealPre", "dealDisc"].forEach(k => {
@@ -2014,18 +2031,18 @@
         state[k] = +e.target.value;
         if (k === "dealDisc") by("o-dealDisc").textContent = state.dealDisc + "%";
         else by("o-" + k).textContent = fmt(state[k], 2) + " млн ₸";
-        scheduleSliderUpdate();
+        // Deal-only controls must not rebuild or animate the financial charts.
+        renderDealKpis();
       });
       el.addEventListener("change", e => {
         state[k] = +e.target.value;
-        isSliderDragging = false;
-        update();
+        renderDealKpis();
       });
     });
     by("dealResetBtn").onclick = () => {
       state.dealInv = 6.0; state.dealPre = 3.0; state.dealDisc = 30;
       by("dealInv").value = 6.0; by("dealPre").value = 3.0; by("dealDisc").value = 30;
-      update();
+      renderDealKpis();
     };
 
     by("mainChartType").addEventListener("change", e => { state.mainChartType = e.target.value; forceMainRebuild = true; update(); });
