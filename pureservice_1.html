@@ -7,6 +7,7 @@
   <title>PUREservice · Инвесторский сайт и финансовая модель</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <style>
     :root {
       --bg: #0b1210;
@@ -1056,9 +1057,9 @@
         </p>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--line);">
           <label for="fileInput" class="pill" style="cursor:pointer;">
-            <i data-lucide="upload" style="width:13px;height:13px;"></i> Импорт .csv / .json
+            <i data-lucide="upload" style="width:13px;height:13px;"></i> Импорт Excel / CSV / JSON
           </label>
-          <input type="file" id="fileInput" accept=".csv,.json" style="display:none;">
+          <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,.json" style="display:none;">
           <button type="button" id="templateBtn" style="background:none;border:none;color:var(--blue);font-size:11px;text-decoration:underline;">Скачать шаблон JSON</button>
         </div>
       </div>
@@ -1893,23 +1894,51 @@
       return out;
     }
     function toNum(s) {
-      if (!s) return NaN;
+      if (s === null || s === undefined || s === "") return NaN;
+      if (typeof s === "number") return Number.isFinite(s) ? s : NaN;
       return parseFloat(String(s).replace(/[\s\u00A0₸%]/g, "").replace(",", "."));
+    }
+    function moneyMillions(values) {
+      return values.map(v => Math.abs(v) > 1000 ? v / 1e6 : v);
+    }
+    function applyRows(rows) {
+      let loaded = 0;
+      let gotOrders = false;
+      let gotHomeOrders = false;
+      let gotAutoOrders = false;
+      let homeCategoryRows = [];
+      rows.forEach(r => {
+        if (!Array.isArray(r) || !r.length) return;
+        const lbl = String(r[0] ?? "").trim().toLowerCase();
+        const vals = r.slice(1, 11).map(toNum);
+        if (vals.length !== 10 || vals.some(v => !Number.isFinite(v))) return;
+        if (lbl === "период" || lbl === "год" || lbl === "показатель" || lbl.includes("период прогноза")) {
+          if (vals.every(v => v >= 1900 && v <= 2200)) { D.years = vals.map(Math.round); loaded++; }
+        } else if (lbl.includes("выручка") && !lbl.includes("темп роста")) { D.rev = moneyMillions(vals); loaded++; }
+        else if (lbl.includes("чистая прибыль")) { D.profit = moneyMillions(vals); loaded++; }
+        else if (lbl.includes("маржинальная прибыль")) { D.margin = moneyMillions(vals); loaded++; }
+        else if (lbl.includes("чистая рентабельность") || lbl.includes("ros")) { D.rosPct = vals.map(v => Math.abs(v) <= 1 ? v * 100 : v); loaded++; }
+        else if (lbl.includes("заказы home") || lbl.includes("home cleaning, шт")) { D.ordersHome = vals; gotHomeOrders = true; loaded++; }
+        else if (lbl.includes("поддерживающая, заказов") || lbl.includes("генеральная, заказов") || lbl.includes("после ремонта, заказов")) { homeCategoryRows.push(vals); loaded++; }
+        else if (lbl.includes("заказы auto") || lbl.includes("auto care, заказов") || lbl.includes("auto care, шт") || lbl.includes("детейлинг, заказов")) { D.ordersAuto = vals; gotAutoOrders = true; loaded++; }
+        else if (lbl.includes("заказы всего")) { D.orders = vals; gotOrders = true; loaded++; }
+        else if (lbl.includes("лиды")) { D.leads = vals; loaded++; }
+        else if (lbl.includes("новые клиенты")) { D.clients = vals; loaded++; }
+        else if (lbl.includes("штат клинеров")) { D.staff = vals; loaded++; }
+        else if (lbl.includes("остаток денег")) { D.cash = moneyMillions(vals); loaded++; }
+        else if (lbl.includes("операционный денежный поток")) { D.ocf = moneyMillions(vals); loaded++; }
+        else if (lbl.includes("дивиденды всего")) { D.dividends = moneyMillions(vals); loaded++; }
+      });
+      if (!gotHomeOrders && homeCategoryRows.length) {
+        D.ordersHome = D.years.map((_, i) => homeCategoryRows.reduce((sum, row) => sum + row[i], 0));
+        gotHomeOrders = true;
+      }
+      if (gotOrders && gotHomeOrders && !gotAutoOrders) D.ordersAuto = D.orders.map((v, i) => Math.max(0, v - D.ordersHome[i]));
+      return loaded;
     }
     function applyCsv(csv) {
       const rows = csv.split(/\r?\n/).filter(Boolean).map(parseCsvLine);
-      rows.forEach(r => {
-        const lbl = (r[0] || "").toLowerCase();
-        const vals = r.slice(1, 11).map(toNum);
-        if (vals.some(isNaN)) return;
-        if (lbl.includes("выручка без ндс")) D.rev = vals.map(v => Math.abs(v) > 1000 ? v / 1e6 : v);
-        else if (lbl.includes("чистая прибыль")) D.profit = vals.map(v => Math.abs(v) > 1000 ? v / 1e6 : v);
-        else if (lbl.includes("заказы всего")) D.orders = vals;
-        else if (lbl.includes("остаток денег")) D.cash = vals.map(v => Math.abs(v) > 1000 ? v / 1e6 : v);
-        else if (lbl.includes("операционный денежный поток")) D.ocf = vals.map(v => Math.abs(v) > 1000 ? v / 1e6 : v);
-        else if (lbl.includes("дивиденды всего")) D.dividends = vals.map(v => Math.abs(v) > 1000 ? v / 1e6 : v);
-      });
-      return rows.length;
+      return applyRows(rows);
     }
     async function syncGoogleSheet() {
       const id = extractId(by("sheetUrl").value);
@@ -2066,18 +2095,39 @@
     by("fileInput").addEventListener("change", async e => {
       const f = e.target.files[0]; if (!f) return;
       try {
-        const txt = await f.text();
-        if (f.name.endsWith(".json")) {
-          const obj = JSON.parse(txt);
+        const ext = f.name.toLowerCase().split(".").pop();
+        if (ext === "json") {
+          const obj = JSON.parse(await f.text());
           if (!obj.years || !obj.rev) throw new Error("bad json");
-          D = { ...DEFAULT_DATA, ...obj, sourceLabel: f.name };
+          D = { ...DEFAULT_DATA, ...obj, sourceLabel: `JSON: ${f.name}` };
+        } else if (ext === "xlsx" || ext === "xls") {
+          if (!window.XLSX) throw new Error("Excel-библиотека не загрузилась. Проверьте подключение к интернету.");
+          const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
+          const preferred = ["Сводная для инвестора", "Итоги", "Сводная"];
+          let sheetName = preferred.find(n => wb.SheetNames.some(s => s.toLowerCase() === n.toLowerCase()));
+          if (sheetName) sheetName = wb.SheetNames.find(s => s.toLowerCase() === sheetName.toLowerCase());
+          else if (wb.SheetNames.length === 1) sheetName = wb.SheetNames[0];
+          else {
+            const choice = window.prompt(`В книге несколько листов. Введите название листа для импорта:\n${wb.SheetNames.join("\n")}`, wb.SheetNames[0]);
+            if (!choice) throw new Error("Импорт отменён");
+            sheetName = wb.SheetNames.find(s => s.toLowerCase() === choice.trim().toLowerCase());
+          }
+          if (!sheetName) throw new Error("Лист не найден");
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, raw: true, defval: null, blankrows: false });
+          const count = applyRows(rows);
+          if (!count) throw new Error(`На листе «${sheetName}» не найдены строки с поддерживаемыми показателями`);
+          D.sourceLabel = `Excel: ${sheetName}`;
+          by("connPill").textContent = "Excel загружен";
+          showToast(`Excel загружен: лист «${sheetName}», показателей: ${count}`);
         } else {
-          applyCsv(txt); D.sourceLabel = f.name;
+          const count = applyCsv(await f.text());
+          if (!count) throw new Error("В CSV не найдены поддерживаемые показатели");
+          D.sourceLabel = `CSV: ${f.name}`;
+          showToast(`CSV загружен: показателей ${count}`);
         }
-        showToast(`Загружен файл: ${f.name}`);
         update();
-      } catch (_) {
-        showToast("Ошибка чтения файла. Проверьте формат CSV или JSON.", true);
+      } catch (err) {
+        showToast(err && err.message ? err.message : "Не удалось прочитать файл Excel/CSV/JSON.", true);
       }
       e.target.value = "";
     });
@@ -2224,4 +2274,5 @@
   </script>
 </body>
 </html>
+
 
