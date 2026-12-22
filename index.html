@@ -1902,12 +1902,12 @@
         const lbl = (r[0] || "").toLowerCase();
         const vals = r.slice(1, 11).map(toNum);
         if (vals.some(isNaN)) return;
-        if (lbl.includes("выручка без ндс")) D.rev = vals.map(v => v > 1000 ? v / 1e6 : v);
-        else if (lbl.includes("чистая прибыль")) D.profit = vals.map(v => v > 1000 ? v / 1e6 : v);
+        if (lbl.includes("выручка без ндс")) D.rev = vals.map(v => Math.abs(v) > 1000 ? v / 1e6 : v);
+        else if (lbl.includes("чистая прибыль")) D.profit = vals.map(v => Math.abs(v) > 1000 ? v / 1e6 : v);
         else if (lbl.includes("заказы всего")) D.orders = vals;
-        else if (lbl.includes("остаток денег")) D.cash = vals.map(v => v > 1000 ? v / 1e6 : v);
-        else if (lbl.includes("операционный денежный поток")) D.ocf = vals.map(v => v > 1000 ? v / 1e6 : v);
-        else if (lbl.includes("дивиденды всего")) D.dividends = vals.map(v => v > 1000 ? v / 1e6 : v);
+        else if (lbl.includes("остаток денег")) D.cash = vals.map(v => Math.abs(v) > 1000 ? v / 1e6 : v);
+        else if (lbl.includes("операционный денежный поток")) D.ocf = vals.map(v => Math.abs(v) > 1000 ? v / 1e6 : v);
+        else if (lbl.includes("дивиденды всего")) D.dividends = vals.map(v => Math.abs(v) > 1000 ? v / 1e6 : v);
       });
       return rows.length;
     }
@@ -2224,3 +2224,4 @@
   </script>
 </body>
 </html>
+
