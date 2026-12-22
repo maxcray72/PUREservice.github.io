@@ -837,14 +837,14 @@
     <!-- Deal Room Calculator -->
     <div class="section-title reveal" id="dealSection">
       <h2>Калькулятор сделки для инвестора</h2>
-      <span>База: 6,0 млн ₸ инвестиции + 0,5 млн ₸ кредит (25%, 36 мес.) · Pre-money 3,0 млн ₸</span>
+      <span>Стартовый ориентир: инвестиции 6,0 млн ₸ · целевая доля обсуждается</span>
     </div>
     <section class="deal-grid reveal delay-1">
       <article class="card">
         <div class="cardHead" style="margin-bottom:10px;">
           <div>
             <h2>Условия входа</h2>
-            <div class="sub">Подберите долю и ставку дисконтирования</div>
+            <div class="sub">Задайте сумму и целевую долю инвестора</div>
           </div>
           <button type="button" class="pill" id="dealResetBtn" style="padding:4px 9px;">База</button>
         </div>
@@ -854,8 +854,8 @@
             <input id="dealInv" type="range" min="1.0" max="10.0" step="0.25" value="6.0">
           </div>
           <div class="ctrl">
-            <label for="dealPre">Оценка Pre-money<output id="o-dealPre">3,00 млн ₸</output></label>
-            <input id="dealPre" type="range" min="1.5" max="10.0" step="0.25" value="3.0">
+            <label for="dealShare">Целевая доля инвестора<output id="o-dealShare">20%</output></label>
+            <input id="dealShare" type="range" min="10" max="40" step="1" value="20">
           </div>
           <div class="ctrl">
             <label for="dealDisc">Ставка дисконтирования инвестора<output id="o-dealDisc">30%</output></label>
@@ -1218,7 +1218,7 @@
     const state = {
       scenario: "base",
       capital: 6.5, salary: 12.1001, cac: 3.684, cost: 4.933, price: 26.7,
-      dealInv: 6.0, dealPre: 3.0, dealDisc: 30,
+      dealInv: 6.0, dealShare: 20, dealDisc: 30,
       endYear: 2036, mainChartType: "combo", unit: "mln",
       theme: "emerald", lightMode: false,
       showLabels: false, showGrid: true, smooth: true
@@ -1357,21 +1357,26 @@
       return { years, orders, ordersHome, ordersAuto, revenue, margin, profit, ros, ocf, cash, npvInv, npvProj, sc };
     }
 
-    function computeDeal(scMult) {
+    function computeDeal(model = computeModel()) {
       const inv = state.dealInv;
-      const pre = state.dealPre;
-      const post = pre + inv;
-      const share = inv / post;
+      const share = state.dealShare / 100;
+      const post = inv / share;
+      const pre = post - inv;
       const disc = state.dealDisc / 100;
       // PV of 10y dividend stream scaled to active scenario
-      const pvDivs = D.dividends.reduce((acc, dv, i) => acc + (dv * scMult) / Math.pow(1 + disc, i + 1), 0);
+      const dealDividends = D.dividends.slice(0, model.profit.length).map((dividend, i) => {
+        const baseProfit = D.profit[i];
+        const profitFactor = baseProfit !== 0 ? model.profit[i] / baseProfit : model.sc;
+        return dividend * Math.max(0, profitFactor);
+      });
+      const pvDivs = dealDividends.reduce((acc, dv, i) => acc + dv / Math.pow(1 + disc, i + 1), 0);
       const npvAtShare = pvDivs * share - inv;
       const breakEvenShare = pvDivs > 0 ? Math.min(1, inv / pvDivs) : 1;
       const maxPre = pvDivs > 0 ? Math.max(0, pvDivs - inv) : 0;
       // Simple discounted payback approximation in years
       let cumPv = -inv, dpp = null;
-      for (let i = 0; i < D.dividends.length; i++) {
-        const pv = (D.dividends[i] * share * scMult) / Math.pow(1 + disc, i + 1);
+      for (let i = 0; i < dealDividends.length; i++) {
+        const pv = (dealDividends[i] * share) / Math.pow(1 + disc, i + 1);
         if (cumPv + pv >= 0 && dpp === null) {
           dpp = i + (-cumPv / pv);
         }
@@ -1554,23 +1559,23 @@
     }
 
     function renderDealKpis(m = computeModel()) {
-      const dl = computeDeal(m.sc);
+      const dl = computeDeal(m);
       const ul = unitLabel();
       by("o-dealInv").textContent = fmt(state.dealInv, 2) + " млн ₸";
-      by("o-dealPre").textContent = fmt(state.dealPre, 2) + " млн ₸";
+      by("o-dealShare").textContent = state.dealShare + "%";
       by("o-dealDisc").textContent = state.dealDisc + "%";
       by("dealKpis").innerHTML = `
         <div class="deal-kpi"><span>Доля инвестора</span><strong>${fmt(dl.share * 100, 2)}%</strong><small>Post-money ${fmt(dl.post, 2)} млн ₸</small></div>
         <div class="deal-kpi"><span>NPV при этой доле</span><strong style="color:${dl.npvAtShare >= 0 ? "var(--green)" : "var(--red)"}">${fmtScaled(dl.npvAtShare, 2)} ${ul}</strong><small>Ставка ${state.dealDisc}% год.</small></div>
         <div class="deal-kpi"><span>Окупаемость доли</span><strong>${dl.dpp ? fmt(dl.dpp, 2) + " лет" : "> 10 лет"}</strong><small>База сделки: 6,01 года</small></div>
         <div class="deal-kpi"><span>Безубыт. доля</span><strong>${fmt(dl.breakEvenShare * 100, 2)}%</strong><small>Порог NPV = 0</small></div>
-        <div class="deal-kpi"><span>Макс. Pre-money</span><strong>${fmtScaled(dl.maxPre, 2)} ${ul}</strong><small>Потолок оценки</small></div>
+        <div class="deal-kpi"><span>Расчётная Pre-money</span><strong>${fmt(dl.pre, 2)} млн ₸</strong><small>Следствие целевой доли</small></div>
         <div class="deal-kpi"><span>PV дивидендов (100%)</span><strong>${fmtScaled(dl.pvDivs, 2)} ${ul}</strong><small>Горизонт 2027–2036</small></div>
       `;
     }
 
     function renderDealChart(skipAnimation = false, m = computeModel()) {
-      const dl = computeDeal(m.sc);
+      const dl = computeDeal(m);
       const t = activePalette();
       const value = dl.npvAtShare * unitMult();
       upsertChart("deal", "dealChart", {
@@ -1626,13 +1631,13 @@
         <div class="kpi amber"><span>Экономия Cobalt (10 лет)</span><strong>${fmtScaled(D.cumSavings[9], 2)} ${ul}</strong><em>Рост выручки 2027→28: +${fmt(yoy, 0)}%</em></div>
       `;
 
-      const dealShare = state.dealInv / (state.dealInv + state.dealPre) * 100;
+      const dealShare = state.dealShare;
       by("investorBrief").innerHTML = `
         <div class="investor-brief-head"><h2 id="investorBriefTitle">Кратко для инвестора</h2><span>${scName} · ${m.years[0]}–${m.years[m.years.length - 1]}</span></div>
         <div class="brief-grid">
           <div class="brief-item"><b>Проект</b><p>Клининг и Auto Care в Алматы. ${scName}; горизонт — ${m.years.length} лет; стартовое финансирование — <strong>${fmtScaled(state.capital, 2)} ${ul}</strong>.</p></div>
           <div class="brief-item"><b>Финансовый старт</b><p>В ${m.years[0]} выручка — <strong>${fmtScaled(m.revenue[0], 2)} ${ul}</strong>, чистая прибыль — <strong>${fmtScaled(m.profit[0], 2)} ${ul}</strong>. По прогнозу прибыльность растёт в последующие годы.</p></div>
-          <div class="brief-item"><b>Предложение сделки</b><p>Вложение <strong>${fmtScaled(state.dealInv, 2)} ${ul}</strong> при оценке до вложения ${fmtScaled(state.dealPre, 2)} ${ul}; расчётная доля инвестора — <strong>${fmt(dealShare, 1)}%</strong>. Модельный NPV инвестора: <strong>${fmtScaled(m.npvInv, 2)} ${ul}</strong>.</p></div>
+          <div class="brief-item"><b>Предложение сделки</b><p>Вложение <strong>${fmtScaled(state.dealInv, 2)} ${ul}</strong> при оценке до вложения ${fmtScaled((state.dealInv * (100 / state.dealShare - 1)), 2)} ${ul}; расчётная доля инвестора — <strong>${fmt(dealShare, 1)}%</strong>. Модельный NPV инвестора: <strong>${fmtScaled(m.npvInv, 2)} ${ul}</strong>.</p></div>
         </div>
         <p class="brief-note">Это прогноз по заложенным допущениям. Перед инвестиционным решением нужно подтвердить спрос, CAC и расходы; интерактивные сценарии сайта являются упрощённой оценкой и не пересчитывают все формулы исходной Excel-модели.</p>
       `;
@@ -2105,12 +2110,13 @@
       restoreChartsAfterPause();
     });
 
-    ["dealInv", "dealPre", "dealDisc"].forEach(k => {
+    ["dealInv", "dealShare", "dealDisc"].forEach(k => {
       const el = by(k);
       if (!el) return;
       el.addEventListener("input", e => {
         state[k] = +e.target.value;
         if (k === "dealDisc") by("o-dealDisc").textContent = state.dealDisc + "%";
+        else if (k === "dealShare") by("o-dealShare").textContent = state.dealShare + "%";
         else by("o-" + k).textContent = fmt(state[k], 2) + " млн ₸";
         // Deal-only controls must not rebuild or animate the financial charts.
         renderDealKpis();
@@ -2123,8 +2129,8 @@
       });
     });
     by("dealResetBtn").onclick = () => {
-      state.dealInv = 6.0; state.dealPre = 3.0; state.dealDisc = 30;
-      by("dealInv").value = 6.0; by("dealPre").value = 3.0; by("dealDisc").value = 30;
+      state.dealInv = 6.0; state.dealShare = 20; state.dealDisc = 30;
+      by("dealInv").value = 6.0; by("dealShare").value = 20; by("dealDisc").value = 30;
       renderDealKpis();
       renderDealChart(false);
     };
