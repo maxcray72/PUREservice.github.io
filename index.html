@@ -866,6 +866,8 @@
 
       <article class="card" style="display:flex;flex-direction:column;justify-content:center;">
         <div class="deal-kpis" id="dealKpis"></div>
+        <div class="sub" style="margin:12px 0 4px;">NPV инвестора при выбранных условиях сделки</div>
+        <div style="height:105px;min-height:105px;"><canvas id="dealChart"></canvas></div>
       </article>
     </section>
 
@@ -1271,7 +1273,9 @@
       Chart.register({
         id: "psDataLabels",
         afterDatasetsDraw(chart) {
-          if (!state.showLabels) return;
+          // Arc elements report their center as x/y, so labels pile into the
+          // doughnut hole. Its legend and tooltip already show each value.
+          if (!state.showLabels || chart.config.type === "doughnut" || chart.config.type === "pie") return;
           const { ctx } = chart;
           try {
             ctx.save();
@@ -1444,7 +1448,7 @@
           // leaves stale axis, legend and dataset settings behind over time.
           existing.data = safeConfig.data;
           existing.options = safeConfig.options;
-          existing.update(isSliderDragging ? "none" : undefined);
+          existing.update((isSliderDragging || config.skipAnimation) ? "none" : undefined);
           return existing;
         } catch (_) {
           // Fall through to fresh canvas rebuild
@@ -1470,6 +1474,8 @@
       // Disable entry animation on type/metric rebuild so canvas paints immediately without race
       if (forceRebuild) {
         safeConfig.options = { ...safeConfig.options, animation: false };
+      } else if (config.skipAnimation) {
+        safeConfig.options = { ...safeConfig.options, animation: false };
       }
 
       try {
@@ -1483,7 +1489,7 @@
             if (charts[key] === ch) {
               // Type changes need a no-animation first paint, then restore the
               // normal animation so later slider updates can animate again.
-              if (forceRebuild) ch.options.animation = Chart.defaults.animation || { duration: 680, easing: "easeOutQuart" };
+              if (forceRebuild || config.skipAnimation) ch.options.animation = Chart.defaults.animation || { duration: 680, easing: "easeOutQuart" };
               ch.resize();
               ch.update("none");
             }
@@ -1562,6 +1568,40 @@
       `;
     }
 
+    function renderDealChart(skipAnimation = false, m = computeModel()) {
+      const dl = computeDeal(m.sc);
+      const t = activePalette();
+      const value = dl.npvAtShare * unitMult();
+      upsertChart("deal", "dealChart", {
+        type: "bar",
+        skipAnimation,
+        data: {
+          labels: ["Текущие условия"],
+          datasets: [{
+            label: `NPV инвестора (${unitLabel()})`,
+            data: [value],
+            backgroundColor: value >= 0 ? t.primary : t.amber,
+            borderColor: value >= 0 ? t.primary : t.amber,
+            borderRadius: 6,
+            borderWidth: 0
+          }]
+        },
+        options: {
+          indexAxis: "y", responsive: true, maintainAspectRatio: false,
+          animation: skipAnimation ? false : undefined,
+          plugins: { legend: { display: false }, tooltip: tooltipCfg() },
+          scales: {
+            x: {
+              beginAtZero: true,
+              grid: { color: state.showGrid ? (state.lightMode ? "rgba(15,31,24,0.09)" : "rgba(150,166,155,0.14)") : "transparent" },
+              ticks: { color: state.lightMode ? "#475b50" : "#96a69b", callback: v => fmt(v, state.unit === "mln" ? 1 : 0) }
+            },
+            y: { grid: { display: false }, ticks: { display: false } }
+          }
+        }
+      });
+    }
+
     let update = function() {
       applyTheme();
       const t = activePalette();
@@ -1613,6 +1653,7 @@
       }
 
       renderDealKpis(m);
+      renderDealChart(false, m);
 
       // 1. All 4 Core Financial Charts (presented simultaneously, no dropdown)
       const isBar = state.mainChartType === "combo" || state.mainChartType === "bar";
@@ -2033,16 +2074,19 @@
         else by("o-" + k).textContent = fmt(state[k], 2) + " млн ₸";
         // Deal-only controls must not rebuild or animate the financial charts.
         renderDealKpis();
+        renderDealChart(true);
       });
       el.addEventListener("change", e => {
         state[k] = +e.target.value;
         renderDealKpis();
+        renderDealChart(false);
       });
     });
     by("dealResetBtn").onclick = () => {
       state.dealInv = 6.0; state.dealPre = 3.0; state.dealDisc = 30;
       by("dealInv").value = 6.0; by("dealPre").value = 3.0; by("dealDisc").value = 30;
       renderDealKpis();
+      renderDealChart(false);
     };
 
     by("mainChartType").addEventListener("change", e => { state.mainChartType = e.target.value; forceMainRebuild = true; update(); });
