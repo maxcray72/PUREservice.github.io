@@ -688,7 +688,7 @@
       <nav class="nav" aria-label="Разделы">
         <button type="button" class="active" data-to="overview">Обзор</button>
         <button type="button" data-to="model">Модель</button>
-        <button type="button" data-to="dealSection">Сделка</button>
+        <button type="button" data-to="dealSection">Финансирование</button>
         <button type="button" data-to="unitSection">Юнит-экономика</button>
         <button type="button" data-to="transportSection">Транспорт</button>
         <button type="button" data-to="tableCard">Таблица</button>
@@ -721,7 +721,7 @@
             <i data-lucide="file-spreadsheet" style="width:14px;height:14px;"></i> Скачать CSV (Excel)
           </button>
           <button type="button" class="pill" id="jumpDealBtn">
-            <i data-lucide="calculator" style="width:14px;height:14px;"></i> Калькулятор сделки
+            <i data-lucide="landmark" style="width:14px;height:14px;"></i> Структура финансирования
           </button>
         </div>
       </div>
@@ -834,40 +834,24 @@
       </article>
     </section>
 
-    <!-- Deal Room Calculator -->
+    <!-- Financing structure -->
     <div class="section-title reveal" id="dealSection">
-      <h2>Калькулятор сделки для инвестора</h2>
-      <span>База: 6,0 млн ₸ инвестиции + 0,5 млн ₸ кредит (25%, 36 мес.) · Pre-money 3,0 млн ₸</span>
+      <h2>Структура финансирования</h2>
+      <span>Базовые допущения модели · суммы в млн ₸</span>
     </div>
     <section class="deal-grid reveal delay-1">
       <article class="card">
-        <div class="cardHead" style="margin-bottom:10px;">
-          <div>
-            <h2>Условия входа</h2>
-            <div class="sub">Подберите долю и ставку дисконтирования</div>
-          </div>
-          <button type="button" class="pill" id="dealResetBtn" style="padding:4px 9px;">База</button>
+        <div class="cardHead">
+          <div><h2>Откуда берётся стартовый капитал</h2><div class="sub">Финансирование запуска в базовом сценарии</div></div>
         </div>
-        <div class="controls">
-          <div class="ctrl">
-            <label for="dealInv">Сумма инвестиций<output id="o-dealInv">6,00 млн ₸</output></label>
-            <input id="dealInv" type="range" min="1.0" max="10.0" step="0.25" value="6.0">
-          </div>
-          <div class="ctrl">
-            <label for="dealPre">Оценка Pre-money<output id="o-dealPre">3,00 млн ₸</output></label>
-            <input id="dealPre" type="range" min="1.5" max="10.0" step="0.25" value="3.0">
-          </div>
-          <div class="ctrl">
-            <label for="dealDisc">Ставка дисконтирования инвестора<output id="o-dealDisc">30%</output></label>
-            <input id="dealDisc" type="range" min="15" max="45" step="1" value="30">
-          </div>
-        </div>
-      </article>
-
-      <article class="card" style="display:flex;flex-direction:column;justify-content:center;">
         <div class="deal-kpis" id="dealKpis"></div>
-        <div class="sub" style="margin:12px 0 4px;">NPV инвестора при выбранных условиях сделки</div>
-        <div style="height:105px;min-height:105px;"><canvas id="dealChart"></canvas></div>
+        <p class="brief-note" style="margin-top:14px;">Pre-money — условная оценка компании до вложения. Доля 66,7% рассчитана как 6,0 ÷ (3,0 + 6,0); это иллюстрация текущих допущений, а не согласованное предложение инвестору. Условия и оценку нужно отдельно согласовать.</p>
+      </article>
+      <article class="card financing-explainer">
+        <div class="cardHead"><div><h2>Как читать эти цифры</h2><div class="sub">Кратко о структуре финансирования</div></div></div>
+        <div class="brief-item"><b>Инвестиции и кредит — разные источники</b><p>В базовом сценарии модель закладывает 6,0 млн ₸ от инвестора и 0,5 млн ₸ кредита. Вместе это даёт 6,5 млн ₸ стартового капитала.</p></div>
+        <div class="brief-item"><b>Pre-money и post-money</b><p>Pre-money 3,0 млн ₸ — условная стоимость бизнеса до вложения. При инвестиции 6,0 млн ₸ расчётная post-money оценка составляет 9,0 млн ₸.</p></div>
+        <div class="brief-item"><b>Доля не равна доходности</b><p>Расчётная доля сама по себе не гарантирует выплат. Фактическая доходность зависит от прибыли, распределения дивидендов, условий сделки и дальнейшего финансирования.</p></div>
       </article>
     </section>
 
@@ -1218,7 +1202,6 @@
     const state = {
       scenario: "base",
       capital: 6.5, salary: 12.1001, cac: 3.684, cost: 4.933, price: 26.7,
-      dealInv: 6.0, dealPre: 3.0, dealDisc: 30,
       endYear: 2036, mainChartType: "combo", unit: "mln",
       theme: "emerald", lightMode: false,
       showLabels: false, showGrid: true, smooth: true
@@ -1355,29 +1338,6 @@
       const npvInv = 11.6325 + (state.salary - D.base.salary) * -1.15 + (state.cac - D.base.marketing) * -1.0 + (state.cost - D.base.cost) * -0.8 + (priceFactor - 1) * 14 + (sc - 1) * 58;
       const npvProj = 29.0061 + (npvInv - 11.6325) * 1.45;
       return { years, orders, ordersHome, ordersAuto, revenue, margin, profit, ros, ocf, cash, npvInv, npvProj, sc };
-    }
-
-    function computeDeal(scMult) {
-      const inv = state.dealInv;
-      const pre = state.dealPre;
-      const post = pre + inv;
-      const share = inv / post;
-      const disc = state.dealDisc / 100;
-      // PV of 10y dividend stream scaled to active scenario
-      const pvDivs = D.dividends.reduce((acc, dv, i) => acc + (dv * scMult) / Math.pow(1 + disc, i + 1), 0);
-      const npvAtShare = pvDivs * share - inv;
-      const breakEvenShare = pvDivs > 0 ? Math.min(1, inv / pvDivs) : 1;
-      const maxPre = pvDivs > 0 ? Math.max(0, pvDivs - inv) : 0;
-      // Simple discounted payback approximation in years
-      let cumPv = -inv, dpp = null;
-      for (let i = 0; i < D.dividends.length; i++) {
-        const pv = (D.dividends[i] * share * scMult) / Math.pow(1 + disc, i + 1);
-        if (cumPv + pv >= 0 && dpp === null) {
-          dpp = i + (-cumPv / pv);
-        }
-        cumPv += pv;
-      }
-      return { inv, pre, post, share, pvDivs, npvAtShare, breakEvenShare, maxPre, dpp };
     }
 
     const charts = {};
@@ -1553,54 +1513,15 @@
       setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 220); }, 3800);
     }
 
-    function renderDealKpis(m = computeModel()) {
-      const dl = computeDeal(m.sc);
-      const ul = unitLabel();
-      by("o-dealInv").textContent = fmt(state.dealInv, 2) + " млн ₸";
-      by("o-dealPre").textContent = fmt(state.dealPre, 2) + " млн ₸";
-      by("o-dealDisc").textContent = state.dealDisc + "%";
+    function renderFinancingTerms() {
       by("dealKpis").innerHTML = `
-        <div class="deal-kpi"><span>Доля инвестора</span><strong>${fmt(dl.share * 100, 2)}%</strong><small>Post-money ${fmt(dl.post, 2)} млн ₸</small></div>
-        <div class="deal-kpi"><span>NPV при этой доле</span><strong style="color:${dl.npvAtShare >= 0 ? "var(--green)" : "var(--red)"}">${fmtScaled(dl.npvAtShare, 2)} ${ul}</strong><small>Ставка ${state.dealDisc}% год.</small></div>
-        <div class="deal-kpi"><span>Окупаемость доли</span><strong>${dl.dpp ? fmt(dl.dpp, 2) + " лет" : "> 10 лет"}</strong><small>База сделки: 6,01 года</small></div>
-        <div class="deal-kpi"><span>Безубыт. доля</span><strong>${fmt(dl.breakEvenShare * 100, 2)}%</strong><small>Порог NPV = 0</small></div>
-        <div class="deal-kpi"><span>Макс. Pre-money</span><strong>${fmtScaled(dl.maxPre, 2)} ${ul}</strong><small>Потолок оценки</small></div>
-        <div class="deal-kpi"><span>PV дивидендов (100%)</span><strong>${fmtScaled(dl.pvDivs, 2)} ${ul}</strong><small>Горизонт 2027–2036</small></div>
+        <div class="deal-kpi"><span>Стартовый капитал</span><strong>6,50 млн ₸</strong><small>Общая потребность в базе</small></div>
+        <div class="deal-kpi"><span>Вклад инвестора</span><strong>6,00 млн ₸</strong><small>Долевое финансирование</small></div>
+        <div class="deal-kpi"><span>Кредит в модели</span><strong>0,50 млн ₸</strong><small>25% годовых · 36 месяцев</small></div>
+        <div class="deal-kpi"><span>Pre-money</span><strong>3,00 млн ₸</strong><small>Условная оценка до вложения</small></div>
+        <div class="deal-kpi"><span>Post-money</span><strong>9,00 млн ₸</strong><small>Pre-money + вклад инвестора</small></div>
+        <div class="deal-kpi"><span>Расчётная доля</span><strong>66,7%</strong><small>6,00 ÷ 9,00 · до согласования</small></div>
       `;
-    }
-
-    function renderDealChart(skipAnimation = false, m = computeModel()) {
-      const dl = computeDeal(m.sc);
-      const t = activePalette();
-      const value = dl.npvAtShare * unitMult();
-      upsertChart("deal", "dealChart", {
-        type: "bar",
-        skipAnimation,
-        data: {
-          labels: ["Текущие условия"],
-          datasets: [{
-            label: `NPV инвестора (${unitLabel()})`,
-            data: [value],
-            backgroundColor: value >= 0 ? t.primary : t.amber,
-            borderColor: value >= 0 ? t.primary : t.amber,
-            borderRadius: 6,
-            borderWidth: 0
-          }]
-        },
-        options: {
-          indexAxis: "y", responsive: true, maintainAspectRatio: false,
-          animation: skipAnimation ? false : undefined,
-          plugins: { legend: { display: false }, tooltip: tooltipCfg() },
-          scales: {
-            x: {
-              beginAtZero: true,
-              grid: { color: state.showGrid ? (state.lightMode ? "rgba(15,31,24,0.09)" : "rgba(150,166,155,0.14)") : "transparent" },
-              ticks: { color: state.lightMode ? "#475b50" : "#96a69b", callback: v => fmt(v, state.unit === "mln" ? 1 : 0) }
-            },
-            y: { grid: { display: false }, ticks: { display: false } }
-          }
-        }
-      });
     }
 
     let update = function() {
@@ -1622,17 +1543,16 @@
       by("kpis").innerHTML = `
         <div class="kpi"><span>Выручка · 2027</span><strong>${fmtScaled(m.revenue[0], 2)} ${ul}</strong><em>${m.orders[0]} заказов (промо 10% M1–M6)</em></div>
         <div class="kpi mint"><span>Чистая прибыль · 2027</span><strong>${fmtScaled(m.profit[0], 2)} ${ul}</strong><em>ROS ${fmt(m.ros[0], 1)}% после допущений</em></div>
-        <div class="kpi blue"><span>NPV инвестора (${state.dealDisc}%)</span><strong>${fmtScaled(m.npvInv, 2)} ${ul}</strong><em>IRR 52,9% · DPP 6,01 года</em></div>
+        <div class="kpi blue"><span>NPV инвестора (30%)</span><strong>${fmtScaled(m.npvInv, 2)} ${ul}</strong><em>IRR 52,9% · DPP 6,01 года</em></div>
         <div class="kpi amber"><span>Экономия Cobalt (10 лет)</span><strong>${fmtScaled(D.cumSavings[9], 2)} ${ul}</strong><em>Рост выручки 2027→28: +${fmt(yoy, 0)}%</em></div>
       `;
 
-      const dealShare = state.dealInv / (state.dealInv + state.dealPre) * 100;
       by("investorBrief").innerHTML = `
         <div class="investor-brief-head"><h2 id="investorBriefTitle">Кратко для инвестора</h2><span>${scName} · ${m.years[0]}–${m.years[m.years.length - 1]}</span></div>
         <div class="brief-grid">
           <div class="brief-item"><b>Проект</b><p>Клининг и Auto Care в Алматы. ${scName}; горизонт — ${m.years.length} лет; стартовое финансирование — <strong>${fmtScaled(state.capital, 2)} ${ul}</strong>.</p></div>
           <div class="brief-item"><b>Финансовый старт</b><p>В ${m.years[0]} выручка — <strong>${fmtScaled(m.revenue[0], 2)} ${ul}</strong>, чистая прибыль — <strong>${fmtScaled(m.profit[0], 2)} ${ul}</strong>. По прогнозу прибыльность растёт в последующие годы.</p></div>
-          <div class="brief-item"><b>Предложение сделки</b><p>Вложение <strong>${fmtScaled(state.dealInv, 2)} ${ul}</strong> при оценке до вложения ${fmtScaled(state.dealPre, 2)} ${ul}; расчётная доля инвестора — <strong>${fmt(dealShare, 1)}%</strong>. Модельный NPV инвестора: <strong>${fmtScaled(m.npvInv, 2)} ${ul}</strong>.</p></div>
+          <div class="brief-item"><b>Структура финансирования</b><p>В базовом допущении: 6,0 млн ₸ инвестиций и 0,5 млн ₸ кредита при потребности 6,5 млн ₸. Расчётная доля 66,7% использует Pre-money 3,0 млн ₸ и требует согласования.</p></div>
         </div>
         <p class="brief-note">Это прогноз по заложенным допущениям. Перед инвестиционным решением нужно подтвердить спрос, CAC и расходы; интерактивные сценарии сайта являются упрощённой оценкой и не пересчитывают все формулы исходной Excel-модели.</p>
       `;
@@ -1653,8 +1573,7 @@
         `;
       }
 
-      renderDealKpis(m);
-      renderDealChart(false, m);
+      renderFinancingTerms();
 
       // 1. All 4 Core Financial Charts (presented simultaneously, no dropdown)
       const isBar = state.mainChartType === "combo" || state.mainChartType === "bar";
@@ -2105,30 +2024,6 @@
       restoreChartsAfterPause();
     });
 
-    ["dealInv", "dealPre", "dealDisc"].forEach(k => {
-      const el = by(k);
-      if (!el) return;
-      el.addEventListener("input", e => {
-        state[k] = +e.target.value;
-        if (k === "dealDisc") by("o-dealDisc").textContent = state.dealDisc + "%";
-        else by("o-" + k).textContent = fmt(state[k], 2) + " млн ₸";
-        // Deal-only controls must not rebuild or animate the financial charts.
-        renderDealKpis();
-        renderDealChart(true);
-      });
-      el.addEventListener("change", e => {
-        state[k] = +e.target.value;
-        renderDealKpis();
-        renderDealChart(false);
-      });
-    });
-    by("dealResetBtn").onclick = () => {
-      state.dealInv = 6.0; state.dealPre = 3.0; state.dealDisc = 30;
-      by("dealInv").value = 6.0; by("dealPre").value = 3.0; by("dealDisc").value = 30;
-      renderDealKpis();
-      renderDealChart(false);
-    };
-
     by("mainChartType").addEventListener("change", e => { state.mainChartType = e.target.value; forceMainRebuild = true; update(); });
     by("unitSelect").addEventListener("change", e => { state.unit = e.target.value; update(); });
     by("horizonInput").addEventListener("input", e => {
@@ -2157,12 +2052,12 @@
 
     // === Strategy Presets ===
     const PRESETS = {
-      base:         { scenario: "base", capital: 6.5, salary: 12.1001, cac: 3.684, cost: 4.933, price: 26.7, dealInv: 6.0, label: "База (120к → 250к)" },
-      zero_founder: { scenario: "base", capital: 2.0, salary: 7.0025,  cac: 3.684, cost: 4.933, price: 26.7, dealInv: 1.5, label: "0 ₸ учредителям в 2027 г." },
-      cost_80:      { scenario: "base", capital: 4.5, salary: 9.68,    cac: 2.95,  cost: 3.95,  price: 26.7, dealInv: 4.0, label: "Режим экономии (расходы 80%)" },
-      mzp_85:       { scenario: "base", capital: 5.0, salary: 10.61,   cac: 3.684, cost: 4.933, price: 26.7, dealInv: 4.5, label: "МЗП 85 000 ₸ учредителям" },
-      aggro_mkt:    { scenario: "up",   capital: 7.5, salary: 12.1001, cac: 5.16,  cost: 4.933, price: 29.4, dealInv: 7.0, label: "Агрессивный маркетинг" },
-      premium_15:   { scenario: "base", capital: 5.5, salary: 12.1001, cac: 3.684, cost: 4.933, price: 30.7, dealInv: 5.0, label: "Премиум чек (+15%)" }
+      base:         { scenario: "base", capital: 6.5, salary: 12.1001, cac: 3.684, cost: 4.933, price: 26.7, label: "База (120к → 250к)" },
+      zero_founder: { scenario: "base", capital: 2.0, salary: 7.0025,  cac: 3.684, cost: 4.933, price: 26.7, label: "0 ₸ учредителям в 2027 г." },
+      cost_80:      { scenario: "base", capital: 4.5, salary: 9.68,    cac: 2.95,  cost: 3.95,  price: 26.7, label: "Режим экономии (расходы 80%)" },
+      mzp_85:       { scenario: "base", capital: 5.0, salary: 10.61,   cac: 3.684, cost: 4.933, price: 26.7, label: "МЗП 85 000 ₸ учредителям" },
+      aggro_mkt:    { scenario: "up",   capital: 7.5, salary: 12.1001, cac: 5.16,  cost: 4.933, price: 29.4, label: "Агрессивный маркетинг" },
+      premium_15:   { scenario: "base", capital: 5.5, salary: 12.1001, cac: 3.684, cost: 4.933, price: 30.7, label: "Премиум чек (+15%)" }
     };
     function applyPreset(key) {
       const pr = PRESETS[key];
@@ -2173,9 +2068,7 @@
       state.cac = pr.cac;
       state.cost = pr.cost;
       state.price = pr.price;
-      state.dealInv = pr.dealInv;
       ["capital", "salary", "cac", "cost", "price"].forEach(k => by(k).value = state[k]);
-      by("dealInv").value = state.dealInv;
       document.querySelectorAll("[data-s]").forEach(x => x.classList.toggle("active", x.dataset.s === pr.scenario));
       document.querySelectorAll("[data-preset]").forEach(x => x.classList.toggle("active", x.dataset.preset === key));
       isSliderDragging = false;
