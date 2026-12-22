@@ -1428,7 +1428,8 @@
       const safeConfig = {
         type: config.type,
         data: { labels: (config.data.labels || []).slice(), datasets: safeDatasets },
-        options: config.options || {}
+        // A no-animation drag update must not become a chart's lasting state.
+        options: { ...(config.options || {}), animation: config.skipAnimation ? false : (Chart.defaults.animation || { duration: 680, easing: "easeOutQuart" }) }
       };
       const existingByMap = charts[key];
       const existingByCanvas = (window.Chart && Chart.getChart) ? Chart.getChart(canvas) : null;
@@ -2046,6 +2047,7 @@
       }, 120);
     }
     function finishSliderUpdate() {
+      if (!isSliderDragging && !sliderTimer) return;
       if (sliderTimer) clearTimeout(sliderTimer);
       sliderTimer = null;
       isSliderDragging = false;
@@ -2054,6 +2056,13 @@
     ["capital", "salary", "cac", "cost", "price"].forEach(k => {
       const el = by(k);
       if (!el) return;
+      // Pointer and keyboard input can finish without a reliable `change`
+      // event on some browser/device combinations. Always release drag mode.
+      el.addEventListener("pointerdown", () => { isSliderDragging = true; }, { passive: true });
+      el.addEventListener("pointerup", finishSliderUpdate, { passive: true });
+      el.addEventListener("pointercancel", finishSliderUpdate, { passive: true });
+      el.addEventListener("keyup", finishSliderUpdate);
+      el.addEventListener("blur", finishSliderUpdate);
       el.addEventListener("input", e => {
         state[k] = +e.target.value;
         const out = by("o-" + k);
@@ -2065,6 +2074,37 @@
         finishSliderUpdate();
       });
     });
+
+    // Browsers suspend animation frames in background tabs. Resync chart data
+    // and dimensions after a suspended page becomes active again.
+    let pageWasSuspended = false;
+    function restoreChartsAfterPause() {
+      if (document.visibilityState === "hidden") {
+        pageWasSuspended = true;
+        return;
+      }
+      if (!pageWasSuspended) return;
+      pageWasSuspended = false;
+      if (sliderTimer || isSliderDragging) finishSliderUpdate();
+      else update();
+      requestAnimationFrame(() => {
+        Object.values(charts).forEach(ch => {
+          try {
+            if (!ch || !ch.canvas || !ch.canvas.isConnected) return;
+            ch.stop();
+            ch.resize();
+            ch.update("none");
+          } catch (_) {}
+        });
+      });
+    }
+    document.addEventListener("visibilitychange", restoreChartsAfterPause);
+    window.addEventListener("pageshow", event => {
+      if (!event.persisted) return;
+      pageWasSuspended = true;
+      restoreChartsAfterPause();
+    });
+
     ["dealInv", "dealPre", "dealDisc"].forEach(k => {
       const el = by(k);
       if (!el) return;
